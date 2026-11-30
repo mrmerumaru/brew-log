@@ -229,6 +229,27 @@ async function encodeJpeg(source, width, height, quality) {
 }
 
 /**
+ * Encode, stepping down in size if the browser fails to produce a blob.
+ *
+ * `canvas.toBlob` returns null when the browser runs out of memory for the
+ * requested surface, which on a phone happens with 12-50 MP originals — the
+ * same photo can encode fine at 1300px and fail at 2000px. Retrying smaller is
+ * what turns that intermittent into a reliable upload instead of a brew that
+ * silently saves without its photo.
+ *
+ * @returns {Promise<{blob: Blob, width: number, height: number, scale: number} | null>}
+ */
+async function encodeWithFallback(source, maxEdge, quality) {
+  for (const factor of [1, 0.65, 0.45]) {
+    const edge = Math.max(320, Math.round(maxEdge * factor));
+    const { width, height, scale } = targetSize(source.width, source.height, edge);
+    const blob = await encodeJpeg(source, width, height, quality);
+    if (blob) return { blob, width, height, scale };
+  }
+  return null;
+}
+
+/**
  * Decode, resize and re-encode one photo at `maxEdge`/`quality`.
  *
  * Shared body of compressPhoto and compressThumbnail. Throws
@@ -261,12 +282,11 @@ async function reencode(file, maxEdge, quality) {
   }
 
   try {
-    const { width, height, scale } = targetSize(source.width, source.height, maxEdge);
-
-    const blob = await encodeJpeg(source, width, height, quality);
-    if (!blob) {
+    const encoded = await encodeWithFallback(source, maxEdge, quality);
+    if (!encoded) {
       throw new PhotoRejectedError("encode_failed", "the browser could not re-encode the photo");
     }
+    const { blob, width, height, scale } = encoded;
 
     // Even a blob larger than the input is still preferred: it is the only
     // version whose type and metadata we control. The size difference only

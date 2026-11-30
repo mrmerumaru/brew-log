@@ -167,6 +167,11 @@ export const STRINGS = {
     "form.tag.cap": "You can keep up to {n} custom tags.",
     "form.err.photoFormat": "{verb}. The photo wasn't saved: this browser can't read that image format. Try a JPEG, PNG or WebP.",
     "form.err.photoType": "That file isn't a photo. Choose a JPEG, PNG or WebP image.",
+    "form.photoIssue": "This brew saves without its photo. {reason}",
+    "form.photoReason.not_an_image": "That file is not a photo.",
+    "form.photoReason.undecodable": "This browser cannot read that image format — HEIC is the usual one, from an iPhone or an Android camera set to high efficiency. Pick a JPEG or PNG instead.",
+    "form.photoReason.encode_failed": "The photo is too large for this phone to process.",
+    "form.photoReason.unknown": "The photo could not be processed.",
     // Sentences for backend errors (see src/errors.js). The raw text goes to
     // the console; the user gets one of these instead of a PostgREST internal.
     "err.auth": "You can only change your own brews.",
@@ -425,6 +430,11 @@ export const STRINGS = {
     "form.tag.cap": "Maksimal {n} tag kustom.",
     "form.err.photoFormat": "{verb}. Foto tidak disimpan: browser ini tidak bisa membaca format gambar tersebut. Coba JPEG, PNG, atau WebP.",
     "form.err.photoType": "File itu bukan foto. Pilih gambar JPEG, PNG, atau WebP.",
+    "form.photoIssue": "Seduhan ini tersimpan tanpa fotonya. {reason}",
+    "form.photoReason.not_an_image": "File itu bukan foto.",
+    "form.photoReason.undecodable": "Browser ini tidak bisa membaca format gambar tersebut — biasanya HEIC dari iPhone atau kamera Android dengan mode hemat ruang. Pilih JPEG atau PNG.",
+    "form.photoReason.encode_failed": "Foto terlalu besar untuk diproses ponsel ini.",
+    "form.photoReason.unknown": "Foto tidak bisa diproses.",
     "err.auth": "Anda hanya bisa mengubah seduhan milik Anda sendiri.",
     "err.duplicate": "Data itu sudah ada.",
     "err.invalid": "Ada nilai yang tidak valid. Periksa angkanya lalu coba lagi.",

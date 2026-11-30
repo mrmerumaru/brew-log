@@ -468,6 +468,16 @@ export default function BrewForm({
   // so we never try to revoke a remote URL.
   const [photo, setPhoto] = useState(initialPhotoUrl);
   const [photoFile, setPhotoFile] = useState(null); // the actual File, needed to upload
+  // The encoded JPEG, prepared as soon as the photo is picked rather than at
+  // save time. Preparing early is what lets a bad photo be reported while the
+  // user is still looking at the picker, instead of after the brew is written.
+  const [prepared, setPrepared] = useState(null); // { blob, ext, contentType, note }
+  // Why the last pick will not be stored. Kept apart from `error` so saving
+  // cannot wipe it: a brew that saves without its photo must say so.
+  const [photoIssue, setPhotoIssue] = useState(null); // rejection code
+  const prepareRef = useRef(null); // in-flight compressPhoto promise
+  const pickSeq = useRef(0); // guards against a stale pick landing late
+  const [preparing, setPreparing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
@@ -714,7 +724,7 @@ export default function BrewForm({
     setFlavors((prev) => prev.filter((f) => f.toLowerCase() !== tag.toLowerCase()));
   };
 
-  const handlePhoto = (e) => {
+  const handlePhoto = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -723,6 +733,8 @@ export default function BrewForm({
     // image, so the preview and the encoder never see it.
     if (!isLikelyImage(file)) {
       e.target.value = "";
+      setPrepared(null);
+      setPhotoIssue("not_an_image");
       setError(t("form.err.photoType"));
       return;
     }
@@ -730,6 +742,33 @@ export default function BrewForm({
     if (isObjectUrl(photo)) URL.revokeObjectURL(photo);
     setPhoto(URL.createObjectURL(file));
     setPhotoFile(file); // the preview URL can't be uploaded — keep the File too
+    setPhotoIssue(null);
+    setPrepared(null);
+    setError(null);
+
+    // Encode now, so a format this browser cannot read is reported here —
+    // next to the picker the user just used — rather than discovered after the
+    // brew row is already written.
+    const mine = ++pickSeq.current;
+    const job = compressPhoto(file);
+    prepareRef.current = job;
+    setPreparing(true);
+    try {
+      const result = await job;
+      if (mine !== pickSeq.current) return; // a newer pick won
+      setPrepared(result);
+    } catch (err) {
+      if (mine !== pickSeq.current) return;
+      if (err instanceof PhotoRejectedError) {
+        setPhotoIssue(err.code);
+        console.info("Photo refused:", err.code);
+      } else {
+        setPhotoIssue("unknown");
+        logError("brew.photoPrepare", err);
+      }
+    } finally {
+      if (mine === pickSeq.current) setPreparing(false);
+    }
   };
 
   const applyFields = (s) => {
@@ -768,14 +807,24 @@ export default function BrewForm({
     if (isObjectUrl(photo)) URL.revokeObjectURL(photo);
     setPhoto(null);
     setPhotoFile(null);
+    setPrepared(null);
+    setPhotoIssue(null);
+    prepareRef.current = null;
+    pickSeq.current += 1; // orphan any in-flight encode
+    setPreparing(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   // After saving, keep the setup on screen for the next cup rather than wiping
   // it — same equipment and beans is the common case, a different one is not.
-  const resetAfterSave = (row) => {
+  const resetAfterSave = (row, keepIssue = null) => {
     applyFields(carriedForwardFrom(row));
+    // clearPhoto() would also drop the reason the photo was not stored. That
+    // reason is the one thing worth keeping: the user has just been told
+    // "Saved" and needs to know the photo is not in the brew they saved.
+    const issue = keepIssue ?? photoIssue;
     clearPhoto();
+    if (issue) setPhotoIssue(issue);
     setCarried(true);
     setFromRepeat(false);
   };
@@ -867,6 +916,8 @@ export default function BrewForm({
       // Hoisted so the share sheet can reuse the blob that was actually
       // uploaded, rather than re-encoding the original.
       let uploaded = null;
+      // Survives resetAfterSave() so the saved screen can explain the gap.
+      let photoIssueForSaved = null;
 
       if (photoFile) {
         // Resize before upload — originals are 3-5 MB and would fill the free
@@ -875,12 +926,25 @@ export default function BrewForm({
         // extension, MIME type and EXIF block never reach the bucket. A format
         // this browser cannot decode (HEIC on Chrome, typically) is refused
         // with a message: the brew still saves, without the photo.
+        //
+        // The encode normally already ran at pick time; this only waits for a
+        // still-running one, or redoes it for a photo carried in from an edit.
         try {
-          uploaded = await compressPhoto(photoFile);
+          uploaded = prepared ?? (prepareRef.current ? await prepareRef.current : null);
+          if (!uploaded) uploaded = await compressPhoto(photoFile);
+          setPrepared(uploaded);
+          setPhotoIssue(null);
         } catch (err) {
-          if (!(err instanceof PhotoRejectedError)) throw err;
-          console.info("Photo upload refused:", err.code);
-          setError(t("form.err.photoFormat", { verb }));
+          const code = err instanceof PhotoRejectedError ? err.code : "unknown";
+          setPhotoIssue(code);
+          photoIssueForSaved = code;
+          // The persistent notice under the picker explains this and survives
+          // the save; a second paragraph here would just repeat it.
+          if (err instanceof PhotoRejectedError) {
+            console.info("Photo upload refused:", code);
+          } else {
+            logError("brew.photoPrepare", err);
+          }
         }
       }
 
@@ -932,9 +996,12 @@ export default function BrewForm({
         // fetches via signed URL. Best-effort, not on the success path: a thumb
         // failure shouldn't lose the brew — the History view will simply
         // show the no-photo state until the brew is edited again.
+        // Derived from the JPEG we just encoded, not from the original: the
+        // original can be 50 MP and decoding it a second time is what makes
+        // phones run out of memory for the canvas.
         let thumb = null;
         try {
-          thumb = await compressThumbnail(photoFile);
+          thumb = await compressThumbnail(uploaded.blob);
         } catch (err) {
           // The full photo is already stored; a refused thumbnail just leaves
           // History in its no-thumbnail state.
@@ -986,7 +1053,7 @@ export default function BrewForm({
       // this brew once the form is blank again.
       setLastSaved({ row, photoBlob: uploaded?.blob ?? photoFile });
       setSaved(true);
-      resetAfterSave(row);
+      resetAfterSave(row, photoIssueForSaved);
       savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
     } catch (err) {
       logError("brew.save.thrown", err);
@@ -1773,6 +1840,19 @@ export default function BrewForm({
         )}
         </div>
       </div>
+
+          {/* Why the picked photo will not be stored. Deliberately outside the
+              `error` slot: saving clears that, and this must survive the save
+              so the result screen explains why the brew has no photo. */}
+          {photoIssue && (
+            <p
+              className="mt-2 text-[12px] leading-snug"
+              style={{ fontFamily: SANS, color: TOKENS.red }}
+              role="alert"
+            >
+              {t("form.photoIssue", { reason: t(`form.photoReason.${photoIssue}`) })}
+            </p>
+          )}
 
       <div
         className="px-6 py-4 flex items-center justify-between gap-3"
