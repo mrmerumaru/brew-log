@@ -14,6 +14,7 @@ import {
   shareOrDownload,
 } from "./shareCard";
 import { t, useLang, brewName } from "./i18n";
+import { track } from "./analytics";
 
 const RATIO_KEYS = Object.keys(CARD_RATIOS);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -24,6 +25,15 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  * history list so the two entry points can't drift apart.
  */
 export default function ShareSheet({ brew, photoBlob, onClose }) {
+  // One funnel step per sheet opened, however long the user fiddles with the
+  // crop before sending. A ref rather than `once: true` so a second share in
+  // the same visit still counts.
+  const openedTracked = useRef(false);
+  useEffect(() => {
+    if (openedTracked.current) return;
+    openedTracked.current = true;
+    track("share_opened");
+  }, []);
   // Subscribing here re-renders the sheet (and redraws the card) on a
   // language change, since the card's own text is drawn from t().
   useLang();
@@ -146,7 +156,9 @@ export default function ShareSheet({ brew, photoBlob, onClose }) {
       );
       if (result === "downloaded") {
         setNotice(t("share.downloaded"));
+        track("share_completed", { via: "download" });
       } else if (result === "shared") {
+        track("share_completed", { via: "share" });
         onClose();
       }
       // 'cancelled' means the user dismissed the OS sheet: stay open so they

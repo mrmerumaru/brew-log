@@ -10,6 +10,7 @@ import { IS_PRODUCTION } from "./env";
 import { downloadExport } from "./exportData";
 import LanguageToggle from "./LanguageToggle";
 import { t, useLang } from "./i18n";
+import { track } from "./analytics";
 
 // Columns the form needs for carry-forward and autocomplete, plus the two
 // Insights reads, plus History (notes, photo_path, thumb_path). Deliberately
@@ -108,6 +109,14 @@ export default function App() {
 
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  // Funnel entry point: one `app_opened` per page load, carrying whether the
+  // visitor arrived signed in. `once` is what keeps StrictMode's double-run of
+  // effects (dev only) from counting two visits.
+  useEffect(() => {
+    if (checkingSession) return;
+    track("app_opened", { signedIn: Boolean(session) }, { once: true });
+  }, [checkingSession, session]);
 
   useEffect(() => {
     if (!session) {
@@ -317,6 +326,18 @@ export default function App() {
         // Reuses the fetch above rather than querying again.
         <Insights brews={pastBrews ?? []} />
       )}
+
+      <div
+        className="mt-10 flex items-center justify-center gap-4 text-[11px]"
+        style={{ fontFamily: SANS, color: TOKENS.inkFaint }}
+      >
+        <a href="/privacy" className="underline underline-offset-2">
+          {t("app.privacy")}
+        </a>
+        <a href="/terms" className="underline underline-offset-2">
+          {t("app.terms")}
+        </a>
+      </div>
     </>,
   );
 }

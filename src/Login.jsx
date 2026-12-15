@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Mail } from "lucide-react";
 import { supabase } from "./supabaseClient";
 import { TOKENS, SANS, SERIF } from "./tokens";
 import { APP_ICON } from "./env";
 import LanguageToggle from "./LanguageToggle";
 import { t, useLang } from "./i18n";
 import { errorMessageKey, logError } from "./errors";
+import { track } from "./analytics";
 
 // Google's brand mark. Inline rather than a remote asset so it works offline
 // and can't be blocked.
@@ -32,11 +33,15 @@ function GoogleMark() {
   );
 }
 
-// Google is the only way in. Magic-link sign-in was removed once it stopped
-// being used: Supabase's built-in email sender is rate-limited to a couple of
-// messages an hour, which made it unreliable for anyone but the first user.
-// Email OTP is still enabled on the Supabase project, so restoring a fallback
-// is a UI change only — no configuration to redo.
+// Two ways in, both passwordless:
+//   * Google — one tap for people already signed into Google
+//   * Email — a one-time sign-in link. Added so the app does not depend on
+//     Google's OAuth consent screen being published (which caps it at 100 test
+//     users), and so somebody without a Google account can still keep brews.
+// Supabase's built-in mailer allows only a couple of messages an hour, so real
+// traffic needs custom SMTP (Resend) set in Supabase → Auth → SMTP.
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function Login() {
   // Own subscription: Login is rendered by App's shell, and reading the
   // language here keeps it correct even if that ever changes.
@@ -44,10 +49,16 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  const [email, setEmail] = useState("");
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailSentTo, setEmailSentTo] = useState(null);
+  const [emailError, setEmailError] = useState(null);
+
   const handleGoogle = async () => {
     if (loading) return;
     setLoading(true);
     setError(null);
+    track("signin_started", { provider: "google" });
 
     // This navigates away to Google on success, so there's no success branch —
     // only a failure to start the flow leaves us on this page.
@@ -61,6 +72,41 @@ export default function Login() {
       setError(t(errorMessageKey(oauthError)));
       setLoading(false);
     }
+  };
+
+  const handleEmail = async (e) => {
+    e.preventDefault();
+    if (emailSending) return;
+    const address = email.trim();
+    if (!EMAIL_SHAPE.test(address)) {
+      setEmailError(t("login.emailInvalid"));
+      return;
+    }
+    setEmailSending(true);
+    setEmailError(null);
+    setError(null);
+    track("signin_started", { provider: "email" });
+
+    const { error: sendError } = await supabase.auth.signInWithOtp({
+      email: address,
+      options: { emailRedirectTo: window.location.origin },
+    });
+
+    if (sendError) {
+      logError("login.email", sendError);
+      const rateLimited =
+        sendError.status === 429 || /rate limit|only request this after|too many/i.test(sendError.message || "");
+      setEmailError(t(rateLimited ? "login.emailRate" : errorMessageKey(sendError)));
+      setEmailSending(false);
+      return;
+    }
+    setEmailSentTo(address);
+    setEmailSending(false);
+  };
+
+  const resetEmail = () => {
+    setEmailSentTo(null);
+    setEmailError(null);
   };
 
   return (
@@ -124,14 +170,94 @@ export default function Login() {
       </p>
 
       {error && (
-        <p
-          className="mt-4 text-[14px]"
-          style={{ fontFamily: SANS, color: TOKENS.red }}
-          role="alert"
-        >
+        <p className="mt-4 text-[14px]" style={{ fontFamily: SANS, color: TOKENS.red }} role="alert">
           {error}
         </p>
       )}
+
+      <div className="w-full flex items-center gap-3 my-7" aria-hidden="true">
+        <span className="flex-1" style={{ height: 1, background: TOKENS.rule }} />
+        <span style={{ fontFamily: SANS, fontSize: 12, color: TOKENS.inkFaint }}>{t("login.or")}</span>
+        <span className="flex-1" style={{ height: 1, background: TOKENS.rule }} />
+      </div>
+
+      {emailSentTo ? (
+        <div className="w-full" role="status">
+          <p style={{ fontFamily: SANS, fontSize: 14, color: TOKENS.ink, lineHeight: 1.55 }}>
+            {t("login.emailSent", { email: emailSentTo })}
+          </p>
+          <p className="mt-2" style={{ fontFamily: SANS, fontSize: 12, color: TOKENS.inkFaint, lineHeight: 1.5 }}>
+            {t("login.emailHint")}
+          </p>
+          <button
+            type="button"
+            onClick={resetEmail}
+            className="bl-quiet mt-4 text-[12px] underline underline-offset-2"
+            style={{ fontFamily: SANS, color: TOKENS.inkFaint }}
+          >
+            {t("login.emailChange")}
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleEmail} className="w-full text-left" noValidate>
+          <label
+            className="text-[10px] uppercase tracking-[0.1em]"
+            htmlFor="login-email"
+            style={{ fontFamily: SANS, fontWeight: 600, color: TOKENS.inkFaint }}
+          >
+            {t("login.emailLabel")}
+          </label>
+          <input
+            id="login-email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (emailError) setEmailError(null);
+            }}
+            placeholder={t("login.emailPlaceholder")}
+            className="bl-input w-full bg-transparent outline-none pb-1.5 text-[14px] mt-1"
+            style={{ fontFamily: SANS, color: TOKENS.ink }}
+          />
+          <button
+            type="submit"
+            disabled={emailSending}
+            className="bl-press bl-solid mt-4 w-full py-[15px] rounded-full flex items-center justify-center gap-2.5"
+            style={{
+              fontFamily: SANS,
+              fontWeight: 600,
+              fontSize: 15,
+              background: TOKENS.espresso,
+              color: TOKENS.card,
+              opacity: emailSending ? 0.6 : 1,
+              cursor: emailSending ? "default" : "pointer",
+            }}
+          >
+            {emailSending ? <Loader2 size={18} className="animate-spin" /> : <Mail size={17} aria-hidden="true" />}
+            {emailSending ? t("login.emailSending") : t("login.emailButton")}
+          </button>
+          <p className="mt-2.5 text-center" style={{ fontFamily: SANS, fontSize: 12, color: TOKENS.inkFaint }}>
+            {t("login.emailNote")}
+          </p>
+          {emailError && (
+            <p className="mt-3 text-[13px] text-center" style={{ fontFamily: SANS, color: TOKENS.red }} role="alert">
+              {emailError}
+            </p>
+          )}
+        </form>
+      )}
+
+      <div className="mt-12 flex items-center gap-4 text-[11px]" style={{ fontFamily: SANS, color: TOKENS.inkFaint }}>
+        <a href="/privacy" className="underline underline-offset-2">
+          {t("app.privacy")}
+        </a>
+        <a href="/terms" className="underline underline-offset-2">
+          {t("app.terms")}
+        </a>
+      </div>
     </div>
   );
 }

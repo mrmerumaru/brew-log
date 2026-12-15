@@ -55,6 +55,8 @@ export const STRINGS = {
     "app.tab.insights": "Insights",
     "app.export": "Export",
     "app.signOut": "Sign out",
+    "app.privacy": "Privacy",
+    "app.terms": "Terms",
     "app.dev": "Dev",
     "app.devTitle": "Not the version your friends use",
     "app.language": "Language",
@@ -69,7 +71,23 @@ export const STRINGS = {
     "login.blurb":
       "Sign in to keep every brew in one place — method, beans, parameters, taste.",
     "login.google": "Continue with Google",
-    "login.googleNote": "Google only — no password to manage.",
+    "login.googleNote": "No password to manage.",
+    "login.or": "or",
+    "login.emailLabel": "Email",
+    "login.emailPlaceholder": "you@example.com",
+    "login.emailButton": "Email me a sign-in link",
+    "login.emailSending": "Sending…",
+    "login.emailSent":
+      "Check {email} for a sign-in link. It works once and expires within the hour.",
+    "login.emailHint": "Nothing after a minute? Check your spam folder, or send it again.",
+    "login.emailChange": "Use a different address",
+    "login.emailInvalid": "Enter a valid email address.",
+    "login.emailRate": "Too many attempts for now. Wait a minute, then try again.",
+    "login.emailNote": "No password — we email you a one-time link.",
+
+    // --- Legal pages -------------------------------------------------------
+    "legal.updated": "Last updated {date}",
+    "legal.back": "Back to Brew Log",
 
     // --- Crash screen ------------------------------------------------------
     "error.title": "Something went wrong",
@@ -318,6 +336,8 @@ export const STRINGS = {
     "app.tab.insights": "Wawasan",
     "app.export": "Ekspor",
     "app.signOut": "Keluar",
+    "app.privacy": "Privasi",
+    "app.terms": "Ketentuan",
     "app.dev": "Dev",
     "app.devTitle": "Bukan versi yang dipakai teman-teman",
     "app.language": "Bahasa",
@@ -332,7 +352,23 @@ export const STRINGS = {
     "login.blurb":
       "Masuk untuk menyimpan setiap seduhan di satu tempat — metode, biji, parameter, rasa.",
     "login.google": "Lanjutkan dengan Google",
-    "login.googleNote": "Hanya lewat Google — tidak perlu kata sandi.",
+    "login.googleNote": "Tanpa kata sandi untuk diingat.",
+    "login.or": "atau",
+    "login.emailLabel": "Email",
+    "login.emailPlaceholder": "kamu@contoh.com",
+    "login.emailButton": "Kirim tautan masuk ke email",
+    "login.emailSending": "Mengirim…",
+    "login.emailSent":
+      "Cek {email} untuk tautan masuk. Tautan berlaku sekali dan kedaluwarsa dalam satu jam.",
+    "login.emailHint": "Belum ada setelah satu menit? Cek folder spam, atau kirim lagi.",
+    "login.emailChange": "Pakai alamat lain",
+    "login.emailInvalid": "Masukkan alamat email yang valid.",
+    "login.emailRate": "Terlalu sering mencoba. Tunggu semenit, lalu coba lagi.",
+    "login.emailNote": "Tanpa kata sandi — kami kirim tautan sekali pakai.",
+
+    // --- Legal pages -------------------------------------------------------
+    "legal.updated": "Diperbarui {date}",
+    "legal.back": "Kembali ke Brew Log",
 
     // --- Crash screen ------------------------------------------------------
     "error.title": "Terjadi kesalahan",

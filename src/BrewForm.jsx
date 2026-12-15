@@ -61,6 +61,7 @@ import { APP_ICON } from "./env";
 import { compressPhoto, compressThumbnail, isLikelyImage, PhotoRejectedError } from "./image";
 import { t, useLang, presetLabel } from "./i18n";
 import { errorMessageKey, logError } from "./errors";
+import { track } from "./analytics";
 import {
   MAX_CUSTOM_FLAVORS,
   addCustom,
@@ -1042,6 +1043,16 @@ export default function BrewForm({
       }
 
       onSaved?.();
+
+      // Funnel: one event per new brew, never per edit. `first` is what tells
+      // a visitor who logged a cup apart from a regular — it drives the
+      // "first save" step of the visit → save → share funnel.
+      if (!isEditing) {
+        track("brew_saved", {
+          first: (pastBrews?.length ?? 0) === 0,
+          hasPhoto: Boolean(uploaded),
+        });
+      }
 
       if (isEditing) {
         // Nothing to reset — hand the user back to the list they came from.

@@ -1,4 +1,10 @@
 {
+  "rewrites": [
+    { "source": "/privacy", "destination": "/" },
+    { "source": "/terms", "destination": "/" },
+    { "source": "/privasi", "destination": "/" },
+    { "source": "/ketentuan", "destination": "/" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
