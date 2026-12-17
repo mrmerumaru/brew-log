@@ -11,6 +11,7 @@ import { downloadExport } from "./exportData";
 import LanguageToggle from "./LanguageToggle";
 import { t, useLang } from "./i18n";
 import { track } from "./analytics";
+import GuestBanner, { GUEST_PENDING_KEY } from "./GuestBanner";
 
 // Columns the form needs for carry-forward and autocomplete, plus the two
 // Insights reads, plus History (notes, photo_path, thumb_path). Deliberately
@@ -118,6 +119,21 @@ export default function App() {
     track("app_opened", { signedIn: Boolean(session) }, { once: true });
   }, [checkingSession, session]);
 
+  // The other end of the guest funnel: someone who tapped "Save my log" comes
+  // back from Google as a permanent user on the same account, so their brews
+  // are already theirs. Cleared on read so a reload doesn't count twice.
+  useEffect(() => {
+    if (!session || session.user?.is_anonymous) return;
+    try {
+      if (localStorage.getItem(GUEST_PENDING_KEY) === "1") {
+        localStorage.removeItem(GUEST_PENDING_KEY);
+        track("guest_linked", { provider: "google" });
+      }
+    } catch {
+      // Blocked storage: the event is a nice-to-have, never worth an error.
+    }
+  }, [session]);
+
   useEffect(() => {
     if (!session) {
       setPastBrews(undefined);
@@ -173,6 +189,16 @@ export default function App() {
 
   if (checkingSession) return shell(null);
   if (!session) return shell(<Login />);
+
+  // A guest is a real Supabase user with no identity attached — same RLS, same
+  // queries — but the log is reachable only from this browser, which is why
+  // the banner exists and why signing out is phrased as discarding.
+  const isGuest = Boolean(session.user?.is_anonymous);
+
+  const signOut = () => {
+    if (isGuest && !window.confirm(t("app.guestSignOutConfirm"))) return;
+    supabase.auth.signOut();
+  };
 
   return shell(
     <>
@@ -282,15 +308,17 @@ export default function App() {
           )}
           <button
             type="button"
-            onClick={() => supabase.auth.signOut()}
+            onClick={signOut}
             className="bl-press bl-quiet text-[10px] uppercase tracking-[0.1em]"
             style={{ fontFamily: MONO, color: TOKENS.inkFaint }}
           >
-            {t("app.signOut")}
+            {isGuest ? t("app.signOutGuest") : t("app.signOut")}
           </button>
           </div>
         </div>
       </div>
+
+      {isGuest && <GuestBanner />}
 
       {tab === "log" ? (
         // Wait for the history fetch so the form's initial values are correct

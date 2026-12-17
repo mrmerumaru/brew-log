@@ -53,6 +53,8 @@ export default function Login() {
   const [emailSending, setEmailSending] = useState(false);
   const [emailSentTo, setEmailSentTo] = useState(null);
   const [emailError, setEmailError] = useState(null);
+  const [guestLoading, setGuestLoading] = useState(false);
+  const [guestError, setGuestError] = useState(null);
 
   const handleGoogle = async () => {
     if (loading) return;
@@ -107,6 +109,26 @@ export default function Login() {
   const resetEmail = () => {
     setEmailSentTo(null);
     setEmailError(null);
+  };
+
+  // Guest mode. Supabase creates a real user with no identity, so RLS and every
+  // query work unchanged; the catch is that the log is reachable only from this
+  // browser until the guest links an identity (see GuestBanner).
+  const handleGuest = async () => {
+    if (guestLoading) return;
+    setGuestLoading(true);
+    setGuestError(null);
+    setError(null);
+    track("guest_started");
+
+    const { error: anonError } = await supabase.auth.signInAnonymously();
+
+    if (anonError) {
+      logError("login.guest", anonError);
+      setGuestError(t("login.guestUnavailable"));
+      setGuestLoading(false);
+    }
+    // Success needs no branch: App's auth listener swaps the screen.
   };
 
   return (
@@ -248,6 +270,32 @@ export default function Login() {
             </p>
           )}
         </form>
+      )}
+
+      <button
+        type="button"
+        onClick={handleGuest}
+        disabled={guestLoading}
+        className="bl-quiet mt-9 text-[13px] underline underline-offset-2"
+        style={{
+          fontFamily: SANS,
+          color: TOKENS.inkFaint,
+          opacity: guestLoading ? 0.6 : 1,
+          cursor: guestLoading ? "default" : "pointer",
+        }}
+      >
+        {t("login.guestButton")}
+      </button>
+      <p
+        className="mt-2"
+        style={{ fontFamily: SANS, fontSize: 12, color: TOKENS.inkFaint, lineHeight: 1.5, maxWidth: 320 }}
+      >
+        {t("login.guestNote")}
+      </p>
+      {guestError && (
+        <p className="mt-3 text-[13px]" style={{ fontFamily: SANS, color: TOKENS.red }} role="alert">
+          {guestError}
+        </p>
       )}
 
       <div className="mt-12 flex items-center gap-4 text-[11px]" style={{ fontFamily: SANS, color: TOKENS.inkFaint }}>

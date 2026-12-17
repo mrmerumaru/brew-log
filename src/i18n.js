@@ -57,6 +57,18 @@ export const STRINGS = {
     "app.signOut": "Sign out",
     "app.privacy": "Privacy",
     "app.terms": "Terms",
+    // Guest mode: a visitor logs brews with no account. The log lives in this
+    // browser until they save it, so the badge and the sign-out label have to
+    // say that plainly rather than let them assume it's backed up.
+    "app.guestTitle": "Guest log",
+    "app.guestBody":
+      "Your brews are on this device only. Save the log and it follows you to any phone.",
+    "app.guestKeep": "Save my log",
+    "app.guestKeeping": "Opening Google…",
+    "app.guestFailed": "Couldn't start the Google link. Try again in a moment.",
+    "app.signOutGuest": "Discard guest log",
+    "app.guestSignOutConfirm":
+      "This guest log is stored only on this device and will be gone once you sign out. Continue?",
     "app.dev": "Dev",
     "app.devTitle": "Not the version your friends use",
     "app.language": "Language",
@@ -84,6 +96,10 @@ export const STRINGS = {
     "login.emailInvalid": "Enter a valid email address.",
     "login.emailRate": "Too many attempts for now. Wait a minute, then try again.",
     "login.emailNote": "No password — we email you a one-time link.",
+    "login.guestButton": "Try it without an account",
+    "login.guestNote":
+      "Guest mode: no email, no password. Your brews stay in this browser until you save the log.",
+    "login.guestUnavailable": "Guest mode isn't available right now. Use Google or email instead.",
 
     // --- Legal pages -------------------------------------------------------
     "legal.updated": "Last updated {date}",
@@ -338,6 +354,15 @@ export const STRINGS = {
     "app.signOut": "Keluar",
     "app.privacy": "Privasi",
     "app.terms": "Ketentuan",
+    "app.guestTitle": "Log tamu",
+    "app.guestBody":
+      "Seduhanmu hanya ada di perangkat ini. Simpan log-nya supaya bisa dibuka dari ponsel lain.",
+    "app.guestKeep": "Simpan log saya",
+    "app.guestKeeping": "Membuka Google…",
+    "app.guestFailed": "Tautan Google gagal dimulai. Coba lagi sebentar.",
+    "app.signOutGuest": "Hapus log tamu",
+    "app.guestSignOutConfirm":
+      "Log tamu ini hanya tersimpan di perangkat ini dan akan hilang setelah keluar. Lanjutkan?",
     "app.dev": "Dev",
     "app.devTitle": "Bukan versi yang dipakai teman-teman",
     "app.language": "Bahasa",
@@ -365,6 +390,10 @@ export const STRINGS = {
     "login.emailInvalid": "Masukkan alamat email yang valid.",
     "login.emailRate": "Terlalu sering mencoba. Tunggu semenit, lalu coba lagi.",
     "login.emailNote": "Tanpa kata sandi — kami kirim tautan sekali pakai.",
+    "login.guestButton": "Coba dulu tanpa akun",
+    "login.guestNote":
+      "Mode tamu: tanpa email, tanpa kata sandi. Seduhanmu tersimpan di peramban ini sampai log-nya disimpan.",
+    "login.guestUnavailable": "Mode tamu sedang tidak tersedia. Pakai Google atau email.",
 
     // --- Legal pages -------------------------------------------------------
     "legal.updated": "Diperbarui {date}",

@@ -30,7 +30,7 @@ export const LEGAL = {
           p: [
             "Account: your email address, and the name and profile picture your sign-in provider shares with us when you continue with Google.",
             "Brews you log: the drink, method, equipment, beans, brew parameters, ratings, flavour tags, notes and any photo you attach.",
-            "If you use the app without signing in, brews you log are kept only on your device and are not sent to us.",
+            "Guest mode: if you log brews without connecting an account, we create an account with no email address and no password so your brews can be saved. That log is reachable only from the browser you used, until you connect Google or email — at which point it becomes a normal account.",
           ],
         },
         {
@@ -166,7 +166,7 @@ export const LEGAL = {
           p: [
             "Akun: alamat email Anda, serta nama dan foto profil yang dibagikan penyedia masuk saat Anda memakai Google.",
             "Seduhan yang Anda catat: minuman, metode, peralatan, biji, parameter, penilaian, tag rasa, catatan, dan foto yang Anda lampirkan.",
-            "Jika Anda memakai aplikasi tanpa masuk, seduhan hanya tersimpan di perangkat Anda dan tidak dikirim ke kami.",
+            "Mode tamu: jika Anda mencatat seduhan tanpa menghubungkan akun, kami membuat akun tanpa alamat email dan tanpa kata sandi agar seduhan dapat disimpan. Log itu hanya bisa dibuka dari peramban yang Anda pakai, sampai Anda menghubungkan Google atau email — setelah itu menjadi akun biasa.",
           ],
         },
         {
