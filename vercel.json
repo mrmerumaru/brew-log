@@ -1,9 +1,9 @@
 {
   "rewrites": [
-    { "source": "/privacy", "destination": "/" },
-    { "source": "/terms", "destination": "/" },
-    { "source": "/privasi", "destination": "/" },
-    { "source": "/ketentuan", "destination": "/" }
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/terms", "destination": "/terms.html" },
+    { "source": "/privasi", "destination": "/privacy.html" },
+    { "source": "/ketentuan", "destination": "/terms.html" }
   ],
   "headers": [
     {
