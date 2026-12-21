@@ -65,7 +65,7 @@ Two environments, both on Vercel, both pointing at the **same Supabase project**
 
 | Branch | URL | Who uses it |
 |---|---|---|
-| `main` | https://brew-log-xi.vercel.app | the people you've shared it with |
+| `main` | https://theonebrewlog.my.id | the people you've shared it with |
 | `dev` | https://brew-log-git-dev-brew-log1.vercel.app | you, while building |
 
 Work on `dev`, test at the dev URL, then release:
@@ -188,12 +188,12 @@ The Google OAuth consent screen is deliberately left in **Testing** mode, which
 admits up to 100 accounts added under **Audience → Test users** in Google Cloud
 Console. Adding someone there is the only step needed to let them in.
 
-Publishing was considered and rejected: it requires a homepage URL, a privacy
-policy URL, and an authorized domain, and Google reduces
-`brew-log-xi.vercel.app` to the registrable domain `vercel.app` — which isn't
-ours and can't be verified in Search Console. Publishing therefore means buying
-a custom domain, which isn't worth it while the audience is a handful of people.
-Revisit if this ever needs to be open to anyone with the link.
+Publishing needs a homepage URL, a privacy policy URL, and an authorized domain.
+The app now lives on `theonebrewlog.my.id` (registered through Digital Registra,
+DNS on Vercel), so those are https://theonebrewlog.my.id and
+https://theonebrewlog.my.id/privacy. Update the consent screen and publish the
+app to drop the 100-test-user cap — the `*.my.id` domain is ours and can be
+added as an authorized domain.
 
 Testing mode has two consequences: new users click through an "unverified app"
 notice once, and Google expires Testing refresh tokens after 7 days. The second
