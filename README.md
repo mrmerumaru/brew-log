@@ -1,6 +1,6 @@
 # Brew Log
 
-**Live:** https://brew-log-xi.vercel.app/
+**Live:** https://theonebrewlog.my.id/ (dev preview: https://brew-log-git-dev-brew-log1.vercel.app)
 
 A coffee consistency tracker. Log every variable of a brew, attach a photo of the
 cup, and look back at what produced your best results.
@@ -145,6 +145,80 @@ Four print devices, on top of the interaction work above:
   you can act on. Previously amber appeared only on ratings, so it read as
   decoration rather than as a signal.
 
+## Sign-in, guests and the funnel
+
+Three ways in, all passwordless, all landing on the same Supabase user:
+
+- **Google** — one tap. The consent screen is still in Testing, see Status.
+- **Email link** — a one-time link sent through Resend as
+  `hello@theonebrewlog.my.id`. Needs the Email provider enabled and custom SMTP
+  under Authentication → SMTP Settings; Supabase's built-in sender allows only a
+  couple of messages an hour, which is why Resend replaced it. This is how
+  someone without a Google account keeps a log as a permanent user.
+- **Guest** — `signInAnonymously()`, from "Try it without an account". No email,
+  no password, no consent screen. Supabase creates a real user with no identity,
+  so RLS and every query work unchanged. The log is reachable only from that
+  browser; the banner says so, and signing out is phrased as discarding.
+
+A guest keeps their log by tapping **Save my log**, which calls
+`linkIdentity({ provider: "google" })`: linking an identity to the *same* user
+id, so the brews carry over instead of being orphaned. That needs **Manual
+linking** on under Authentication → Settings. Email can be linked the same way
+(`updateUser({ email })`); Google was chosen so conversion doesn't depend on
+SMTP.
+
+Supabase never deletes guests on its own.
+[supabase/012-anonymous-cleanup.sql](supabase/012-anonymous-cleanup.sql) removes
+guests older than 30 days who never logged a brew — run it by hand or schedule
+it.
+
+### Legal pages
+
+`/privacy` and `/terms` (plus `/privasi` and `/ketentuan` for Indonesian links)
+are **pre-rendered to real HTML** at build time by
+[scripts/prerender-legal.mjs](scripts/prerender-legal.mjs), wired into
+`npm run build`. The SPA shell is an empty `<div id="root">`, and Google's OAuth
+review fetches the privacy URL — a page whose text only exists after JS runs
+could read as blank. The static file carries both languages and switches with
+the same storage key the app uses (`brew-log:lang:v1`), through `/legal.js` — an
+external file because the CSP blocks inline scripts. The copy lives in
+[src/legalContent.js](src/legalContent.js), kept apart from `i18n.js` because it
+is paragraph prose rather than UI strings. [src/Legal.jsx](src/Legal.jsx) and
+[src/legalRoute.js](src/legalRoute.js) still handle those paths client-side as a
+fallback if a rewrite is missing.
+
+The rewrites are in `vercel.json`; the footer links are in App and Login.
+
+### Funnel events
+
+Page views go to Vercel Web Analytics (cookieless, free). Custom events are a Pro
+feature there, so the funnel is recorded in a first-party `app_events` table
+([supabase/011-app-events.sql](supabase/011-app-events.sql)) written from the
+browser with the anon key — insert-only, nobody can select through the API.
+`track()` in [src/analytics.js](src/analytics.js) never throws and fails quietly
+if the table is missing; [src/eventProps.js](src/eventProps.js) trims props to
+short primitives so no brew text, notes or bean names can reach it.
+
+Events: `app_opened` (signedIn), `signin_started` (provider), `guest_started`,
+`guest_link_started`, `guest_linked`, `brew_saved` (first, hasPhoto),
+`share_opened`, `share_completed` (via). Read them in the SQL editor:
+
+```sql
+select name, count(*) as events, count(distinct anon_id) as visitors
+from app_events
+where created_at > now() - interval '7 days'
+group by name
+order by events desc;
+```
+
+### The domain
+
+`theonebrewlog.my.id` — registered at Digital Registra (Rumahweb), nameservers
+delegated to Vercel (`ns1/ns2.vercel-dns.com`), DNS and certificate managed by
+Vercel. `.my.id` rather than `.id` because `.id` was priced too high to start
+with; changing domains later costs a Supabase redirect-URL edit, a Google
+consent-screen update, a Resend re-verify, and one re-sign-in per user.
+
 ## Project layout
 
 ```
@@ -152,7 +226,13 @@ src/
   main.jsx           entry point; mounts the app and registers the service worker
   App.jsx            session check, Log/History tabs, DEV badge, sign out
   ErrorBoundary.jsx  catches render errors so a crash isn't a blank page
-  Login.jsx          Google sign in
+  Login.jsx          sign-in: Google, email link, guest
+  GuestBanner.jsx    guest banner + "Save my log" identity linking
+  Legal.jsx          client-side fallback for /privacy and /terms
+  legalContent.js    the legal prose, both languages
+  legalRoute.js      path -> privacy/terms
+  analytics.js       track(): funnel events into app_events
+  eventProps.js      scrubs event props to short primitives
   BrewForm.jsx       the brew entry form; saves to Supabase + uploads the photo
   BrewHistory.jsx    past brews, newest first, with signed photo URLs
   ShareSheet.jsx     share dialog: aspect choice, live preview, pan and zoom
@@ -165,7 +245,8 @@ src/
   tokens.js          colors, fonts, and the option lists (methods, flavors, …)
   index.css          Tailwind import, safe-area insets for the installed app
 public/              PWA manifest, service worker, generated icons
-scripts/             make-icons.mjs, which builds both icon sets from image/
+scripts/             make-icons.mjs (both icon sets from image/),
+                     prerender-legal.mjs (static /privacy and /terms into dist/)
 supabase/            schema.sql plus the numbered migrations, applied in order
 docs/                PRD, system design, implementation guides, original mockup
 image/               logo.jpeg (production) and logo-dev.jpeg, the icon sources
@@ -178,27 +259,19 @@ Postgres, photo upload, history list with filtering, edit and delete, share-card
 generation, and setup carry-forward. Verified end to end in production, including
 that a second account sees only its own brews.
 
-Sign-in is **Google only**. Magic links were removed from the UI once they
-stopped being used — Supabase's built-in email sender allows only a couple of
-messages an hour, which made them unreliable for anyone but the first user. Email
-OTP is still enabled on the Supabase project, so restoring a fallback is a UI
-change with no configuration to redo.
+Sign-in is **Google, an email link, or a guest session** — see "Sign-in,
+guests and the funnel" above. The email link is back now that Resend replaced
+Supabase's built-in sender, which allowed only a couple of messages an hour.
 
-The Google OAuth consent screen is deliberately left in **Testing** mode, which
-admits up to 100 accounts added under **Audience → Test users** in Google Cloud
-Console. Adding someone there is the only step needed to let them in.
-
-Publishing needs a homepage URL, a privacy policy URL, and an authorized domain.
-The app now lives on `theonebrewlog.my.id` (registered through Digital Registra,
-DNS on Vercel), so those are https://theonebrewlog.my.id and
-https://theonebrewlog.my.id/privacy. Update the consent screen and publish the
-app to drop the 100-test-user cap — the `*.my.id` domain is ours and can be
-added as an authorized domain.
-
-Testing mode has two consequences: new users click through an "unverified app"
-notice once, and Google expires Testing refresh tokens after 7 days. The second
-matters little here because Supabase issues its own session after sign-in, so
-the practical effect is occasionally signing in again.
+The Google OAuth consent screen is still in **Testing** mode, which admits up to
+100 accounts added under **Audience → Test users** in Google Cloud Console.
+Publishing needs a homepage URL, a privacy policy URL, and an authorized domain
+— all three exist now: https://theonebrewlog.my.id,
+https://theonebrewlog.my.id/privacy, and the domain `theonebrewlog.my.id`.
+Publishing the app is a console step; until it is done, new users click through
+an "unverified app" notice once and Google expires Testing refresh tokens after
+7 days (matters little — Supabase issues its own session, so the practical
+effect is occasionally signing in again).
 
 Presets are handled without the separate `beans`/`equipment` tables the system
 design anticipated: a new brew inherits method, equipment, beans and parameters
@@ -428,8 +501,11 @@ for carry-forward and autocomplete.
 - **Bean variety** (the cultivar half — Bourbon, Typica, SL28) is in the PRD's
   data model but not the schema.
 
-Known limits: Supabase's built-in email sender is rate-limited to a few messages
-per hour, so sign-in links can be slow to arrive for new users — configure your
-own SMTP under Authentication → Emails before sharing widely. Anyone with the URL
-can create an account (their data stays private to them); turn off signups under
-Authentication → Sign In / Providers to close that off.
+Known limits: guests accumulate unless
+[supabase/012-anonymous-cleanup.sql](supabase/012-anonymous-cleanup.sql) is run
+or scheduled — Supabase never deletes anonymous users itself. Google sign-in is
+capped at 100 test users until the OAuth app is published. Resend's free tier
+sends 100 emails a day — plenty for sign-in links now, the first ceiling to
+notice if usage grows. Anyone with the URL can create an account (their data
+stays private to them); turn off signups under Authentication → Sign In /
+Providers to close that off.
