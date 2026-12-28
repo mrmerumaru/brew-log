@@ -203,7 +203,8 @@ short primitives so no brew text, notes or bean names can reach it.
 
 Events: `app_opened` (signedIn), `signin_started` (provider), `guest_started`,
 `guest_link_started`, `guest_linked`, `brew_saved` (first, hasPhoto),
-`share_opened`, `share_completed` (via). Read them in the SQL editor:
+`share_opened`, `share_completed` (via), `timer_started` (kind, steps),
+`timer_saved` (kind, sec). Read them in the SQL editor:
 
 ```sql
 select name, count(*) as events, count(distinct anon_id) as visitors
@@ -239,6 +240,8 @@ src/
   eventProps.js      scrubs event props to short primitives
   BrewForm.jsx       the brew entry form; saves to Supabase + uploads the photo
   BrewHistory.jsx    past brews, newest first, with signed photo URLs
+  BrewTimer.jsx      guided timer: live pour targets from a logged brew
+  timerPlan.js       pure derivation of the timer's steps from pours
   ShareSheet.jsx     share dialog: aspect choice, live preview, pan and zoom
   shareCard.js       paints the card on a canvas and hands it to the OS
   brew.js            pure helpers — times, ratios, blends, pours, suggestions
@@ -477,6 +480,28 @@ It reuses the carry-forward path rather than adding one: App holds a single
 `repeat`) instead of separate flags, so "editing" and "repeating" can't both be
 true. A repeat passes the chosen brew as `previousBrew`, which is the same
 machinery that carries your most recent setup forward by default.
+
+### Guided timer
+
+The timer button on an expanded history card (only shown for brews that have
+something to time) opens the same brew as a live brewing screen instead of a
+form. [src/timerPlan.js](src/timerPlan.js) turns the stored pour schedule —
+each row's own volume plus its time — into running "pour to X g" targets and
+the total brew time to count for. A brew with no usable pours but a logged
+total time (espresso, French press) becomes a plain countdown.
+
+The screen shows one big clock and one instruction ("pour to 150 g"), the next
+step, and the whole plan underneath. A beep and a vibration mark each pour
+boundary and the end; the wake lock keeps the screen on while it runs. Timing
+is measured against `performance.now()`, so a throttled background tab still
+lands on the right second. When the clock runs out — or you press Done early —
+**Save this brew** goes to the repeat form with the measured time in place of
+the logged one; Exit without saving leaves nothing behind.
+
+It stores nothing new: the plan is derived from the brew's own `pours` and
+`brew_time_s` on every tick, so editing the source brew changes the next run
+and there are no recipes to maintain. The timer records `timer_started` and
+`timer_saved` funnel events.
 
 ### Insights
 

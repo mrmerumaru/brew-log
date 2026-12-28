@@ -3,6 +3,7 @@ import { supabase } from "./supabaseClient";
 import Login from "./Login";
 import BrewForm from "./BrewForm";
 import BrewHistory from "./BrewHistory";
+import BrewTimer from "./BrewTimer";
 import Insights from "./Insights";
 import { TOKENS, SANS, MONO } from "./tokens";
 import { suggestionsFrom } from "./brew";
@@ -65,6 +66,10 @@ export default function App() {
   // reused as the edit preview so the form needn't sign it again.
   const [source, setSource] = useState(null);
   const editing = source?.mode === "edit" ? source : null;
+  // The brew currently being brewed against the guided timer, or null. A
+  // separate view rather than a `source` mode: while the timer is up the form
+  // doesn't exist yet, and only a finished timer hands over to it.
+  const [timing, setTiming] = useState(null);
   // undefined = still loading, null = no brews yet. The form waits for this so
   // its initial field values are right on first render rather than flashing
   // blank and then filling in.
@@ -90,6 +95,19 @@ export default function App() {
   const startRepeat = (brew) => {
     setSource({ mode: "repeat", brew });
     setTab("log");
+  };
+
+  // Open the guided timer for a past brew. Closing it returns to History; a
+  // finished timer hands over to the repeat form (pre-filled from the same
+  // brew) with the measured time in place of the logged target.
+  const startTimer = (brew) => {
+    setTiming(brew);
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  };
+  const finishTimer = (elapsedSec) => {
+    const brewed = elapsedSec > 0 ? { ...timing, brew_time_s: elapsedSec } : timing;
+    setTiming(null);
+    startRepeat(brewed);
   };
 
   const finishEdit = () => {
@@ -199,6 +217,20 @@ export default function App() {
     if (isGuest && !window.confirm(t("app.guestSignOutConfirm"))) return;
     supabase.auth.signOut();
   };
+
+  // The timer takes over the whole page rather than living in the Log tab:
+  // during a brew there is one thing to look at, and the header's tabs would
+  // be an easy way to lose the clock by accident.
+  if (timing) {
+    return shell(
+      <BrewTimer
+        key={timing.id}
+        brew={timing}
+        onSave={finishTimer}
+        onClose={() => setTiming(null)}
+      />,
+    );
+  }
 
   return shell(
     <>
@@ -349,6 +381,7 @@ export default function App() {
           refreshKey={refreshKey}
           onEdit={startEdit}
           onRepeat={startRepeat}
+          onTimer={startTimer}
         />
       ) : (
         // Reuses the fetch above rather than querying again.

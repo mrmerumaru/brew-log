@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Coffee, Loader2, Pencil, RefreshCw, Repeat, Share2, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Coffee, Loader2, Pencil, RefreshCw, Repeat, Share2, Timer, Trash2 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 import { TOKENS, SANS, MONO, SERIF, PHOTO_BUCKET, THUMB_BUCKET } from "./tokens";
 import {
@@ -14,6 +14,7 @@ import {
   originLabel,
 } from "./brew";
 import { t, useLang, presetLabel, localeTag, brewName } from "./i18n";
+import { timerPlan } from "./timerPlan";
 import { errorMessageKey, logError } from "./errors";
 import ShareSheet from "./ShareSheet";
 import { shouldExpand, tapCard, toggleExpandAll } from "./brewHistoryExpand";
@@ -258,8 +259,11 @@ function CollapsedBrew({ brew, photoUrl, onToggle, expanded }) {
   );
 }
 
-function ExpandedBrew({ brew, photoUrl, onEdit, onRepeat, onDelete, onShare, onToggle, deleting, sharing }) {
+function ExpandedBrew({ brew, photoUrl, onEdit, onRepeat, onTimer, onDelete, onShare, onToggle, deleting, sharing }) {
   const ratio = ratioOf(brew);
+  // Only brews with a pour schedule or a logged brew time have something to
+  // time; the button hides rather than opening an empty timer.
+  const canTime = timerPlan(brew).canRun;
   // Unit words in these labels are stored values, so they're translated at
   // display time via presetLabel; the numbers are not touched.
   const brewTime = formatBrewTime(brew.brew_time_s, {
@@ -425,6 +429,18 @@ function ExpandedBrew({ brew, photoUrl, onEdit, onRepeat, onDelete, onShare, onT
               </span>
             ) : (
               <span className="flex items-center gap-3">
+                {canTime && (
+                  <button
+                    type="button"
+                    onClick={() => onTimer(brew)}
+                    aria-label={t("history.aria.timerBrew", { name: brewName(brew) })}
+                    title={t("history.timerBrew")}
+                    className="bl-press bl-quiet"
+                    style={{ color: TOKENS.caramel }}
+                  >
+                    <Timer size={14} />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onRepeat(brew)}
@@ -479,7 +495,7 @@ function ExpandedBrew({ brew, photoUrl, onEdit, onRepeat, onDelete, onShare, onT
   );
 }
 
-function BrewCard({ brew, photoUrl, expanded, onToggle, onEdit, onRepeat, onDelete, onShare, deleting, sharing }) {
+function BrewCard({ brew, photoUrl, expanded, onToggle, onEdit, onRepeat, onTimer, onDelete, onShare, deleting, sharing }) {
   return (
     <li
       className="bl-paper rounded-sm overflow-hidden"
@@ -495,6 +511,7 @@ function BrewCard({ brew, photoUrl, expanded, onToggle, onEdit, onRepeat, onDele
           photoUrl={photoUrl}
           onEdit={onEdit}
           onRepeat={onRepeat}
+          onTimer={onTimer}
           onDelete={onDelete}
           onShare={onShare}
           onToggle={onToggle}
@@ -515,6 +532,7 @@ export default function BrewHistory({
   refreshKey,
   onEdit,
   onRepeat,
+  onTimer,
 }) {
   // Subscribing here re-renders the list when the language changes; every
   // label below resolves through t() during render.
@@ -902,6 +920,7 @@ export default function BrewHistory({
                 }}
                 onEdit={onEdit}
                 onRepeat={onRepeat}
+                onTimer={onTimer}
                 onDelete={handleDelete}
                 onShare={handleShare}
                 deleting={deletingId === brew.id}
