@@ -1,6 +1,8 @@
 # Brew Log
 
-**Live:** https://theonebrewlog.my.id/ (dev preview: https://brew-log-git-dev-brew-log1.vercel.app)
+**Live:** https://app.theonebrewlog.my.id/ (dev preview: https://brew-log-git-dev-brew-log1.vercel.app)
+**Landing page:** https://theonebrewlog.my.id/ — the root domain is the marketing
+site, the app is on the `app.` subdomain.
 
 A coffee consistency tracker. Log every variable of a brew, attach a photo of the
 cup, and look back at what produced your best results.
@@ -65,7 +67,7 @@ Two environments, both on Vercel, both pointing at the **same Supabase project**
 
 | Branch | URL | Who uses it |
 |---|---|---|
-| `main` | https://theonebrewlog.my.id | the people you've shared it with |
+| `main` | https://app.theonebrewlog.my.id | the people you've shared it with |
 | `dev` | https://brew-log-git-dev-brew-log1.vercel.app | you, while building |
 
 Work on `dev`, test at the dev URL, then release:
@@ -215,7 +217,9 @@ order by events desc;
 
 `theonebrewlog.my.id` — registered at Digital Registra (Rumahweb), nameservers
 delegated to Vercel (`ns1/ns2.vercel-dns.com`), DNS and certificate managed by
-Vercel. `.my.id` rather than `.id` because `.id` was priced too high to start
+Vercel. The root and `www` serve the landing page (`brew_log_lp` project); the
+app is on `app.theonebrewlog.my.id`. The landing page redirects `/privacy` and
+`/terms` to the app, where the pages are served. `.my.id` rather than `.id` because `.id` was priced too high to start
 with; changing domains later costs a Supabase redirect-URL edit, a Google
 consent-screen update, a Resend re-verify, and one re-sign-in per user.
 
@@ -267,7 +271,7 @@ The Google OAuth consent screen is still in **Testing** mode, which admits up to
 100 accounts added under **Audience → Test users** in Google Cloud Console.
 Publishing needs a homepage URL, a privacy policy URL, and an authorized domain
 — all three exist now: https://theonebrewlog.my.id,
-https://theonebrewlog.my.id/privacy, and the domain `theonebrewlog.my.id`.
+https://app.theonebrewlog.my.id/privacy, and the domain `theonebrewlog.my.id`.
 Publishing the app is a console step; until it is done, new users click through
 an "unverified app" notice once and Google expires Testing refresh tokens after
 7 days (matters little — Supabase issues its own session, so the practical
