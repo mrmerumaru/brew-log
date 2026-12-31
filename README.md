@@ -151,7 +151,7 @@ Four print devices, on top of the interaction work above:
 
 Three ways in, all passwordless, all landing on the same Supabase user:
 
-- **Google** — one tap. The consent screen is still in Testing, see Status.
+- **Google** — one tap. The consent screen is **In production**, see Status.
 - **Email link** — a one-time link sent through Resend as
   `hello@theonebrewlog.my.id`. Needs the Email provider enabled and custom SMTP
   under Authentication → SMTP Settings; Supabase's built-in sender allows only a
@@ -242,6 +242,9 @@ src/
   BrewHistory.jsx    past brews, newest first, with signed photo URLs
   BrewTimer.jsx      guided timer: live pour targets from a logged brew
   timerPlan.js       pure derivation of the timer's steps from pours
+  Bags.jsx           the Bags tab: freshness, remaining grams, brew from a bag
+  BagForm.jsx        add/edit a bag
+  bagInventory.js    pure bag maths — remaining grams, days off roast, sorting
   ShareSheet.jsx     share dialog: aspect choice, live preview, pan and zoom
   shareCard.js       paints the card on a canvas and hands it to the OS
   brew.js            pure helpers — times, ratios, blends, pours, suggestions
@@ -270,15 +273,13 @@ Sign-in is **Google, an email link, or a guest session** — see "Sign-in,
 guests and the funnel" above. The email link is back now that Resend replaced
 Supabase's built-in sender, which allowed only a couple of messages an hour.
 
-The Google OAuth consent screen is still in **Testing** mode, which admits up to
-100 accounts added under **Audience → Test users** in Google Cloud Console.
-Publishing needs a homepage URL, a privacy policy URL, and an authorized domain
-— all three exist now: https://theonebrewlog.my.id,
-https://app.theonebrewlog.my.id/privacy, and the domain `theonebrewlog.my.id`.
-Publishing the app is a console step; until it is done, new users click through
-an "unverified app" notice once and Google expires Testing refresh tokens after
-7 days (matters little — Supabase issues its own session, so the practical
-effect is occasionally signing in again).
+The Google OAuth consent screen is **In production** (Audience → Publishing
+status), with User type External and the Data Access tables empty — Supabase
+requests only `openid`, `email` and `profile`, none of them sensitive. The
+"100 user cap" shown on that page counts only unapproved sensitive scopes, so it
+does not limit sign-in. Homepage https://theonebrewlog.my.id, privacy policy
+https://app.theonebrewlog.my.id/privacy, and authorized domain
+`theonebrewlog.my.id` are set there.
 
 Presets are handled without the separate `beans`/`equipment` tables the system
 design anticipated: a new brew inherits method, equipment, beans and parameters
@@ -503,6 +504,31 @@ It stores nothing new: the plan is derived from the brew's own `pours` and
 and there are no recipes to maintain. The timer records `timer_started` and
 `timer_saved` funnel events.
 
+### Bags and freshness
+
+The fourth tab tracks the packet of beans rather than the cup. A bag holds the
+single-bean fields only — roastery/name, origin, process, roast level, roast
+date, size in grams — and is logged once. `brews.bag_id` then links a brew to
+that bag (nullable, `on delete set null`), and picking a bag in the form copies
+its fields onto the brew, so the roastery and roast date aren't retyped on every
+brew.
+
+Remaining weight is **derived, never stored**: `size_g` minus the sum of
+`dose_g` over every linked brew. Editing a dose or deleting a brew keeps the
+number honest with no second source of truth to drift. Freshness is the same
+`daysOffRoast` used on brew cards, read against a bag's roast date: resting
+under 4 days, in the window from 4 through 30, past its best after 30. A bag at
+a fifth or less of its size is flagged nearly empty; a bag with nothing left loses
+its Brew button and drops out of the active count.
+
+Two ways in: **Brew** on a bag row starts a fresh brew seeded from that bag, and
+a **From a bag** chip picker in the Beans step switches bags without leaving the
+form. Switching bean type to Blend unlinks the bag, since a blend is assembled
+per brew (`blend_components`). Bags are a separate table with their own RLS —
+[supabase/013-bags.sql](supabase/013-bags.sql); `bagInventory.js` holds the pure
+maths and is tested under plain Node. If the `bags` table is missing the app
+treats it as no bags rather than failing.
+
 ### Insights
 
 The third tab answers the PRD's third goal — what produced your best results.
@@ -532,8 +558,7 @@ for carry-forward and autocomplete.
 
 Known limits: guests accumulate unless
 [supabase/012-anonymous-cleanup.sql](supabase/012-anonymous-cleanup.sql) is run
-or scheduled — Supabase never deletes anonymous users itself. Google sign-in is
-capped at 100 test users until the OAuth app is published. Resend's free tier
+or scheduled — Supabase never deletes anonymous users itself. Resend's free tier
 sends 100 emails a day — plenty for sign-in links now, the first ceiling to
 notice if usage grows. Anyone with the URL can create an account (their data
 stays private to them); turn off signups under Authentication → Sign In /

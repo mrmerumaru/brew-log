@@ -39,7 +39,10 @@ create table if not exists brews (
   flavor_tags   text[],
   rating        smallint,
   notes         text,
-  photo_path    text
+  photo_path    text,
+  -- The bag these beans came from (bags is defined below). Null for brews
+  -- logged without one, and for every row saved before bags existed.
+  bag_id        uuid
 );
 
 -- History is always read newest-first, scoped to one user.
@@ -104,3 +107,53 @@ using (
   bucket_id = 'brew-photos'
   and auth.uid()::text = (storage.foldername(name))[1]
 );
+
+-- ---------------------------------------------------------------------------
+-- 4. Bags: the packet of beans, logged once and linked to its brews
+-- ---------------------------------------------------------------------------
+-- A bag outlives the cups made from it, which is why it is its own table
+-- rather than a handful more columns on brews. Remaining weight is derived
+-- from size_g minus the dose of every linked brew — nothing is stored twice.
+-- See 013-bags.sql for the full reasoning.
+
+create table if not exists bags (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid references auth.users not null default auth.uid(),
+  created_at   timestamptz not null default now(),
+  bean_name    text,           -- roastery / bean name, same meaning as on brews
+  origin       text,
+  process      text,
+  roast_level  text,
+  roast_date   date,
+  size_g       numeric not null check (size_g > 0)
+);
+
+create index if not exists bags_user_created_idx
+  on bags (user_id, created_at desc);
+
+-- brews.bag_id was declared above; the foreign key can only be added once
+-- bags exists. Deleting a bag nulls the link and leaves the brew history.
+alter table brews
+  add constraint brews_bag_id_fkey foreign key (bag_id)
+  references bags (id) on delete set null;
+
+create index if not exists brews_bag_idx on brews (bag_id);
+
+alter table bags enable row level security;
+
+create policy "Users can view their own bags"
+on bags for select
+using (auth.uid() = user_id);
+
+create policy "Users can insert their own bags"
+on bags for insert
+with check (auth.uid() = user_id);
+
+create policy "Users can update their own bags"
+on bags for update
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
+
+create policy "Users can delete their own bags"
+on bags for delete
+using (auth.uid() = user_id);

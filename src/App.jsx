@@ -5,6 +5,7 @@ import BrewForm from "./BrewForm";
 import BrewHistory from "./BrewHistory";
 import BrewTimer from "./BrewTimer";
 import Insights from "./Insights";
+import Bags from "./Bags";
 import { TOKENS, SANS, MONO } from "./tokens";
 import { suggestionsFrom } from "./brew";
 import { IS_PRODUCTION } from "./env";
@@ -20,7 +21,11 @@ import GuestBanner, { GUEST_PENDING_KEY } from "./GuestBanner";
 // every view's needs so App fetches once and all three views read from the
 // same list.
 const SETUP_COLUMNS =
-  "id,created_at,drink,method,machine_brand,machine_model,grinder,bean_name,bean_type,blend_components,origin,process,roast_level,roast_date,milk_brand,milk_type,grind_size,grind_unit,micro_adjustment,micro_adjustment_unit,dose_g,water_g,water_temp_c,brew_time_s,pours,rating,flavor_tags,notes,photo_path,thumb_path";
+  "id,created_at,drink,method,machine_brand,machine_model,grinder,bean_name,bean_type,blend_components,origin,process,roast_level,roast_date,milk_brand,milk_type,grind_size,grind_unit,micro_adjustment,micro_adjustment_unit,dose_g,water_g,water_temp_c,brew_time_s,pours,rating,flavor_tags,notes,photo_path,thumb_path,bag_id";
+
+// The bags table, whole — every field is shown or derived somewhere (summary
+// remaining grams, freshness from roast_date, the picker's label).
+const BAG_COLUMNS = "id,created_at,bean_name,origin,process,roast_level,roast_date,size_g";
 
 // Suggestions only need a handful of text fields. Keeping this projection
 // separate from SETUP_COLUMNS means we don't fetch notes, photos, dosing
@@ -78,6 +83,13 @@ export default function App() {
   // reads. Falls back to pastBrews when the small fetch fails so the user
   // never loses their suggestions because of a transient error.
   const [suggestionsBrews, setSuggestionsBrews] = useState(undefined);
+  // Bags: undefined = loading, [] = none. A missing bags table (the 013
+  // migration hasn't been run) comes back as a failed query — degrade to no
+  // bags rather than blocking the app, same as the analytics table does.
+  const [bags, setBags] = useState(undefined);
+  // Set by "Brew" on a bag row: the bag a brand-new brew should start from,
+  // with a nonce so tapping Brew again remounts the form even for the same bag.
+  const [presetBag, setPresetBag] = useState(null);
 
   // Which format the Export button next to Sign out produces. JSON is the
   // safer default — round-trippable and the user can convert to CSV in a
@@ -85,6 +97,7 @@ export default function App() {
   const [exportFormat, setExportFormat] = useState("json");
 
   const startEdit = (brew, photoUrl) => {
+    setPresetBag(null);
     setSource({ mode: "edit", brew, photoUrl: photoUrl ?? null });
     setTab("log");
   };
@@ -93,8 +106,18 @@ export default function App() {
   // rather than as the row being edited, so saving writes a new row and the
   // tasting notes and photo start empty.
   const startRepeat = (brew) => {
+    setPresetBag(null);
     setSource({ mode: "repeat", brew });
     setTab("log");
+  };
+
+  // "Brew" on a bag: a brand-new brew whose bean fields and bag link come from
+  // that bag, while the rest of the setup still carries forward from history.
+  const startBrewFromBag = (bag) => {
+    setSource(null);
+    setPresetBag({ bag, n: Date.now() });
+    setTab("log");
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   };
 
   // Open the guided timer for a past brew. Closing it returns to History; a
@@ -112,6 +135,7 @@ export default function App() {
 
   const finishEdit = () => {
     setSource(null);
+    setPresetBag(null);
     setTab("history");
   };
 
@@ -156,14 +180,17 @@ export default function App() {
     if (!session) {
       setPastBrews(undefined);
       setSuggestionsBrews(undefined);
+      setBags(undefined);
+      setPresetBag(null);
       return;
     }
     let cancelled = false;
 
-    // Both fetches run in parallel. pastBrews carries every view's data;
-    // suggestionsBrews carries just the autocomplete projection. A failure
-    // on either only costs the affected feature — autocomplete falls back
-    // to deriving from the full set, the form/Insights wait on pastBrews.
+    // All three fetches run in parallel. pastBrews carries every view's data;
+    // suggestionsBrews carries just the autocomplete projection; bags feeds the
+    // Bags tab, the bean picker and remaining-weight maths. A failure on any of
+    // them only costs the affected feature — suggestions fall back to the full
+    // set, bags to an empty list, and the form/Insights wait on pastBrews.
     Promise.all([
       supabase
         .from("brews")
@@ -175,13 +202,19 @@ export default function App() {
         .select(SUGGESTIONS_COLUMNS)
         .order("created_at", { ascending: false })
         .then(({ data }) => data ?? null),
-    ]).then(([full, small]) => {
+      supabase
+        .from("bags")
+        .select(BAG_COLUMNS)
+        .order("created_at", { ascending: false })
+        .then(({ data }) => data ?? null),
+    ]).then(([full, small, bagRows]) => {
       if (cancelled) return;
       setPastBrews(full);
       // null from the small fetch is treated as "use the big set as a
       // fallback" by leaving suggestionsBrews undefined; suggestionsFrom
       // accepts any array.
       setSuggestionsBrews(small ?? full);
+      setBags(bagRows ?? []);
     });
 
     return () => {
@@ -259,12 +292,35 @@ export default function App() {
           <Tab
             label={t("app.tab.history")}
             active={tab === "history"}
-            onClick={() => (editing ? finishEdit() : setTab("history"))}
+            onClick={() => {
+              if (editing) finishEdit();
+              else {
+                setPresetBag(null);
+                setTab("history");
+              }
+            }}
           />
           <Tab
             label={t("app.tab.insights")}
             active={tab === "insights"}
-            onClick={() => (editing ? finishEdit() : setTab("insights"))}
+            onClick={() => {
+              if (editing) finishEdit();
+              else {
+                setPresetBag(null);
+                setTab("insights");
+              }
+            }}
+          />
+          <Tab
+            label={t("app.tab.bags")}
+            active={tab === "bags"}
+            onClick={() => {
+              if (editing) finishEdit();
+              else {
+                setPresetBag(null);
+                setTab("bags");
+              }
+            }}
           />
         </div>
         {/* Row 2: right-side controls. Split onto its own row so the format
@@ -353,19 +409,27 @@ export default function App() {
       {isGuest && <GuestBanner />}
 
       {tab === "log" ? (
-        // Wait for the history fetch so the form's initial values are correct
-        // on first render; it's one small query and only happens on sign-in.
-        pastBrews === undefined ? null : (
+        // Wait for the history and bag fetches so the form's initial values are
+        // correct on first render; they run in one parallel batch on sign-in.
+        pastBrews === undefined || bags === undefined ? null : (
           <BrewForm
             // Remounting on mode change is what re-reads the initial field
             // values, so editing a brew loads its data instead of keeping
             // whatever was on screen.
             // Remounting is what re-reads the initial field values, so the key
             // has to change for every distinct thing the form can be showing.
-            key={source ? `${source.mode}-${source.brew.id}` : "new"}
+            key={
+              source
+                ? `${source.mode}-${source.brew.id}`
+                : presetBag
+                  ? `new-bag-${presetBag.n}`
+                  : "new"
+            }
             brew={editing?.brew ?? null}
             initialPhotoUrl={editing?.photoUrl ?? null}
             pastBrews={pastBrews ?? []}
+            bags={bags ?? []}
+            presetBag={source ? null : presetBag?.bag ?? null}
             repeatFrom={source?.mode === "repeat" ? source.brew : null}
             repeating={source?.mode === "repeat"}
             suggestions={suggestionsFrom(suggestionsBrews ?? pastBrews ?? [])}
@@ -383,9 +447,17 @@ export default function App() {
           onRepeat={startRepeat}
           onTimer={startTimer}
         />
-      ) : (
+      ) : tab === "insights" ? (
         // Reuses the fetch above rather than querying again.
         <Insights brews={pastBrews ?? []} />
+      ) : (
+        <Bags
+          bags={bags ?? []}
+          brews={pastBrews ?? []}
+          isLoading={bags === undefined}
+          onBrew={startBrewFromBag}
+          onRefresh={() => setRefreshKey((k) => k + 1)}
+        />
       )}
 
       <div

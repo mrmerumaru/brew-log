@@ -440,6 +440,9 @@ export const CARRY_KEYS = [
   "origin",
   "process",
   "roast",
+  // The bag belongs with the bean fields: the next brew usually comes from
+  // the same bag, and selecting it re-fills the fields above from the bag.
+  "bagId",
 ];
 
 // Apply the carried values through the form's setter map, keyed by carry

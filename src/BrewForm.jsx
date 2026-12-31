@@ -56,6 +56,7 @@ import {
   dateOrNull,
   isObjectUrl,
 } from "./brew";
+import { bagFieldsFromBag, bagName, bagsWithBeans } from "./bagInventory";
 import ShareSheet from "./ShareSheet";
 import { APP_ICON } from "./env";
 import { compressPhoto, compressThumbnail, isLikelyImage, PhotoRejectedError } from "./image";
@@ -88,6 +89,9 @@ const DEFAULTS = {
   process: "Washed",
   roast: "Medium",
   roastDate: "",
+  // The id of the bag these beans came from, or null. Carried with the bean
+  // fields so the next cup defaults to the same bag.
+  bagId: null,
   milkBrand: "",
   milkType: "",
   dose: "18",
@@ -136,6 +140,7 @@ function formStateFromBrew(brew) {
     process: brew.process ?? DEFAULTS.process,
     roast: brew.roast_level ?? DEFAULTS.roast,
     roastDate: brew.roast_date ?? "",
+    bagId: brew.bag_id ?? null,
     milkBrand: brew.milk_brand ?? "",
     milkType: brew.milk_type ?? "",
     dose: brew.dose_g == null ? "" : String(brew.dose_g),
@@ -182,6 +187,7 @@ function carriedFromBrew(brew) {
       origin: DEFAULTS.origin,
       process: DEFAULTS.process,
       roast: DEFAULTS.roast,
+      bagId: DEFAULTS.bagId,
     };
   }
   const full = carriedForwardFrom(brew);
@@ -398,6 +404,14 @@ export default function BrewForm({
   // the equipment + bean fields re-derive from the most recent brew with
   // that method. Pass `[]` when there's no history yet.
   pastBrews = [],
+  // Every bag the user has logged (from the bags table). The Beans step's
+  // "From a bag" picker offers the ones with beans left, and picking one
+  // copies its fields onto the brew and links the two rows.
+  bags = [],
+  // Set when the user taps "Brew" on a bag in the Bags tab: a new brew whose
+  // equipment still carries forward from history but whose bean fields and
+  // bag link come from this bag.
+  presetBag = null,
   // When the user clicks "repeat" on a history row, the form should pin
   // its values to that specific row rather than re-derive from the most
   // recent brew of the chosen method. Pass that row here.
@@ -414,11 +428,13 @@ export default function BrewForm({
   // below goes through t() at render time.
   useLang();
   const isEditing = Boolean(brew);
+  const bagList = Array.isArray(bags) ? bags : [];
+  const bagIds = new Set(bagList.map((b) => b.id));
   // For a new brew the user hasn't picked a method yet, so seed the
   // carry-forward with the most recent brew of any method. The form then
   // re-derives equipment + beans whenever the method actually changes.
   // When repeating from history, pin to that exact row instead.
-  const init = isEditing
+  const baseInit = isEditing
     ? formStateFromBrew(brew)
     : repeatFrom
       ? carriedForwardFrom(repeatFrom)
@@ -426,6 +442,18 @@ export default function BrewForm({
           const seed = pickCarryForward(pastBrews, pastBrews[0]?.method);
           return seed ? carriedForwardFrom(seed) : DEFAULTS;
         })();
+  // A bag link is only valid while the bag still exists: a deleted bag leaves
+  // its old id on rows carried forward from history, and writing that id back
+  // would trip the foreign key. "Brew" from a bag overrides the bean fields
+  // (and the link) for this brand-new brew only; editing/repeating keeps the
+  // row's own values.
+  const init = {
+    ...baseInit,
+    bagId: baseInit.bagId && bagIds.has(baseInit.bagId) ? baseInit.bagId : null,
+    ...(!isEditing && !repeatFrom && presetBag && bagIds.has(presetBag.id)
+      ? { bagId: presetBag.id, ...bagFieldsFromBag(presetBag) }
+      : {}),
+  };
 
   const [drink, setDrink] = useState(init.drink);
   const [methodChoice, setMethodChoice] = useState(init.methodChoice);
@@ -446,6 +474,7 @@ export default function BrewForm({
   const [process, setProcess] = useState(init.process);
   const [roast, setRoast] = useState(init.roast);
   const [roastDate, setRoastDate] = useState(init.roastDate);
+  const [bagId, setBagId] = useState(init.bagId);
   const [milkBrand, setMilkBrand] = useState(init.milkBrand);
   const [milkType, setMilkType] = useState(init.milkType);
   const [dose, setDose] = useState(init.dose);
@@ -530,6 +559,9 @@ export default function BrewForm({
     origin: setOrigin,
     process: setProcess,
     roast: setRoast,
+    // Sanitised on the way in: a carried-forward brew can point at a bag the
+    // user has since deleted.
+    bagId: (v) => setBagId(v && bagIds.has(v) ? v : null),
   };
   const pastBrewsRef = useRef(pastBrews);
   pastBrewsRef.current = pastBrews;
@@ -586,6 +618,32 @@ export default function BrewForm({
   }, [suggestions.drink]);
 
   const isBlend = beanType === "Blend";
+
+  // Bags offered in the Beans step picker: anything with beans left, plus the
+  // currently linked bag even if it's now empty so the selection stays visible.
+  const selectedBag = bagList.find((b) => b.id === bagId) ?? null;
+  const withBeans = bagsWithBeans(bagList, pastBrews);
+  const pickableBags =
+    selectedBag && !withBeans.some((b) => b.id === selectedBag.id)
+      ? [selectedBag, ...withBeans]
+      : withBeans;
+
+  // Picking a bag copies its bean fields onto the form; tapping the active
+  // chip only unlinks (the typed fields stay). Blends never reach this because
+  // the picker is hidden while Blend is selected.
+  const chooseBag = (bag) => {
+    if (!bag) {
+      setBagId(null);
+      return;
+    }
+    setBagId(bag.id);
+    const f = bagFieldsFromBag(bag);
+    setBeanName(f.beanName);
+    setOrigin(f.origin);
+    setProcess(f.process);
+    setRoast(f.roast);
+    setRoastDate(f.roastDate);
+  };
   const blendTotal = percentTotal(components);
   // At least one component actually identified, for the step's done tick.
   const blendNamed = components.some((c) => c.origin?.trim() || c.name?.trim());
@@ -790,6 +848,7 @@ export default function BrewForm({
     setProcess(s.process);
     setRoast(s.roast);
     setRoastDate(s.roastDate);
+    setBagId(s.bagId && bagIds.has(s.bagId) ? s.bagId : null);
     setMilkBrand(s.milkBrand);
     setMilkType(s.milkType);
     setDose(s.dose);
@@ -884,6 +943,10 @@ export default function BrewForm({
         blend_components: isBlend ? componentsToPayload(components) : null,
         roast_level: roast,
         roast_date: dateOrNull(roastDate),
+        // Bags describe single-bean fields only; a blend keeps its components
+        // and drops the link. Unknown ids (a bag deleted in another tab) are
+        // written as null rather than failing the foreign key.
+        bag_id: !isBlend && bagId && bagIds.has(bagId) ? bagId : null,
         milk_brand: milkBrand,
         milk_type: milkType,
         dose_g: num(dose),
@@ -1205,6 +1268,43 @@ export default function BrewForm({
   {/* 04 Beans */}
           <StepLabel mark="C" title={t("step.beans")} done={isBlend ? blendNamed : !!beanName} />
 
+          {/* The bag comes before the bean fields because picking it is what
+              fills them in. Hidden for blends: a bag carries one set of
+              origin/process fields, while a blend's components are per cup. */}
+          {!isBlend && (
+            <div className="mb-5">
+              <span
+                className="mb-2 block text-[10px] tracking-[0.1em] uppercase"
+                style={{ fontFamily: MONO, color: TOKENS.inkFaint }}
+              >
+                {t("bag.pick")}
+              </span>
+              {pickableBags.length === 0 ? (
+                <p
+                  className="text-[13px]"
+                  style={{ fontFamily: SERIF, color: TOKENS.inkFaint }}
+                >
+                  {t("bag.pickNone")}
+                </p>
+              ) : (
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="group"
+                  aria-label={t("bag.pick")}
+                >
+                  {pickableBags.map((b) => (
+                    <Chip
+                      key={b.id}
+                      label={bagName(b)}
+                      active={bagId === b.id}
+                      onClick={() => chooseBag(bagId === b.id ? null : b)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Single origin vs blend leads the section, since it decides which
               fields follow. Tapping the active chip clears it, so a bag you're
               unsure about stays unrecorded rather than being guessed. */}
@@ -1214,7 +1314,13 @@ export default function BrewForm({
                 key={bt}
                 label={presetLabel(bt)}
                 active={beanType === bt}
-                onClick={() => setBeanType(beanType === bt ? "" : bt)}
+                onClick={() => {
+                  const next = beanType === bt ? "" : bt;
+                  // A blend keeps its own bean components; a bag link would
+                  // contradict them, so switching to Blend drops it.
+                  if (next === "Blend") setBagId(null);
+                  setBeanType(next);
+                }}
               />
             ))}
           </div>
